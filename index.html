@@ -118,6 +118,108 @@
     let activePlayers = [], guestPlayers = [], stats = null, startTime, timerRunning = false, timerInterval, activeCell = null, kpVal = "", kpSh = false;
     let wakeLock = null; // Variable to store the wake lock object
 
+    const ACTIVE_GAME_KEY = "shanghai_active_game_state";
+
+    function saveActiveGameState() {
+        if (!timerRunning) return;
+        let roundsData = [];
+        let cutsData = [];
+        for (let r = 1; r <= 7; r++) {
+            let scores = [];
+            activePlayers.forEach((p, i) => {
+                const cell = document.getElementById(`cell-${r}-${i}`);
+                scores.push({
+                    val: cell ? cell.innerText : "0",
+                    isSH: cell ? cell.classList.contains('sh-cell') : false
+                });
+            });
+            roundsData.push(scores);
+            let row = document.getElementById(`row-score-${r}`);
+            let next = row ? row.nextElementSibling : null;
+            while (next && next.classList.contains('cut-row')) {
+                let rowCuts = [];
+                activePlayers.forEach((_, idx) => {
+                    const td = next.children[idx + 1];
+                    rowCuts.push({
+                        text: td.innerText,
+                        cutter: td.getAttribute('data-cutter')
+                    });
+                });
+                cutsData.push({ round: r, players: rowCuts });
+                next = next.nextElementSibling;
+            }
+        }
+        const state = {
+            activePlayers,
+            guestPlayers,
+            startTime,
+            roundsData,
+            cutsData
+        };
+        localStorage.setItem(ACTIVE_GAME_KEY, JSON.stringify(state));
+    }
+
+    function clearActiveGameState() {
+        localStorage.removeItem(ACTIVE_GAME_KEY);
+    }
+
+    function restoreActiveGameState() {
+        const raw = localStorage.getItem(ACTIVE_GAME_KEY);
+        if (!raw) return false;
+        try {
+            const state = JSON.parse(raw);
+            if (!state || !state.activePlayers || !state.activePlayers.length) return false;
+            activePlayers = state.activePlayers;
+            guestPlayers = state.guestPlayers || [];
+            startTime = state.startTime || Date.now();
+            buildTable();
+            if (state.roundsData) {
+                state.roundsData.forEach((roundScores, rIdx) => {
+                    const r = rIdx + 1;
+                    roundScores.forEach((cellData, pIdx) => {
+                        const cell = document.getElementById(`cell-${r}-${pIdx}`);
+                        if (cell) {
+                            cell.innerText = cellData.val;
+                            if (cellData.isSH) cell.classList.add('sh-cell');
+                        }
+                    });
+                });
+            }
+            if (state.cutsData) {
+                state.cutsData.forEach(cutItem => {
+                    const r = cutItem.round;
+                    const row = document.createElement('tr');
+                    row.className = 'cut-row';
+                    let inner = `<td class="sticky-col">CUT</td>`;
+                    cutItem.players.forEach(pData => {
+                        inner += `<td data-cutter="${pData.cutter}">${pData.text}</td>`;
+                    });
+                    row.innerHTML = inner;
+                    const targetTotalRow = document.getElementById(`row-total-${r}`);
+                    if (targetTotalRow && targetTotalRow.parentNode) {
+                        targetTotalRow.parentNode.insertBefore(row, targetTotalRow);
+                    }
+                });
+            }
+            calculate();
+            timerRunning = true;
+            document.getElementById('setupView').classList.add('hidden');
+            document.getElementById('gameView').classList.remove('hidden');
+            document.getElementById('gameTimer').classList.remove('hidden');
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                const s = Math.floor((Date.now() - startTime) / 1000);
+                document.getElementById('gameTimer').innerText = `${Math.floor(s / 60)}m ${s % 60}s`;
+            }, 1000);
+            showTab('game');
+            return true;
+        } catch (e) {
+            console.error("Failed to restore game state:", e);
+            clearActiveGameState();
+            return false;
+        }
+    }
+
     // Map for soundboard shortcuts
     const soundboardShortcuts = {};
     document.querySelectorAll('.soundboard button').forEach(button => {
@@ -172,13 +274,13 @@
         });
     }
     async function loadStats(y) { const snap = await getDoc(doc(db, "shanghaiStats", y)); if (snap.exists()) { stats = snap.data(); if (!stats.fullGames) stats.fullGames = []; allPlayers.forEach(p => { if (stats.playerData[p] && !stats.playerData[p].cutBreakdown) stats.playerData[p].cutBreakdown = { 22:0, 33:0, 44:0, 55:0, 66:0, 77:0, 88:0 }; }); } else { stats = { playerData: allPlayers.reduce((acc, p) => { acc[p] = { wins: 0, losses: 0, shCount: 0, cuts: 0, worstSHScore: 0, lowWin: 999, highLoss: 0, maxWinStreak: 0, currentWinStreak: 0, maxLossStreak: 0, currentLossStreak: 0, cutBreakdown: { 22:0, 33:0, 44:0, 55:0, 66:0, 77:0, 88:0 } }; return acc; }, {}), historySH: [], historyWins: [], historyLosses: [], gameTimes: [], fullGames: [], cutBreakdown: { 22:0, 33:0, 44:0, 55:0, 66:0, 77:0, 88:0 } }; await setDoc(doc(db, "shanghaiStats", y), stats); } recalculateAllStats(); updateStatsDisplays(); }
-    async function finalizeGame() { if (!confirm("Submit?")) return; const dur = Math.floor((Date.now() - startTime) / 1000); clearInterval(timerInterval); timerRunning = false; let dR = [], dC = []; for (let r = 1; r <= 7; r++) { let rd = {}; activePlayers.forEach((p, i) => { rd[p] = { score: parseInt(document.getElementById(`cell-${r}-${i}`).innerText) || 0, isSH: document.getElementById(`cell-${r}-${i}`).classList.contains('sh-cell') }; }); dR.push(rd); let row = document.getElementById(`row-score-${r}`), next = row.nextElementSibling; while (next && next.classList.contains('cut-row')) { let cd = { round: r, playersAffected: [] }; activePlayers.forEach((p, i) => { cd.playersAffected.push({ player: p, value: next.children[i + 1].innerText, isCutter: next.children[i + 1].getAttribute('data-cutter') !== "0" }); }); dC.push(cd); next = next.nextElementSibling; } } const scs = activePlayers.map((p, i) => ({ name: p, total: parseInt(document.getElementById(`total-7-${i}`).innerText) })); stats.fullGames.push({ timestamp: Date.now(), date: new Date().toLocaleString(), duration: dur, scores: scs, players: activePlayers, rounds: dR, cutsData: dC }); recalculateAllStats(); await setDoc(doc(db, "shanghaiStats", currentYear), stats); await loadStats(currentYear); showTab('stats'); }
+    async function finalizeGame() { if (!confirm("Submit?")) return; const dur = Math.floor((Date.now() - startTime) / 1000); clearInterval(timerInterval); timerRunning = false; let dR = [], dC = []; for (let r = 1; r <= 7; r++) { let rd = {}; activePlayers.forEach((p, i) => { rd[p] = { score: parseInt(document.getElementById(`cell-${r}-${i}`).innerText) || 0, isSH: document.getElementById(`cell-${r}-${i}`).classList.contains('sh-cell') }; }); dR.push(rd); let row = document.getElementById(`row-score-${r}`), next = row.nextElementSibling; while (next && next.classList.contains('cut-row')) { let cd = { round: r, playersAffected: [] }; activePlayers.forEach((p, i) => { cd.playersAffected.push({ player: p, value: next.children[i + 1].innerText, isCutter: next.children[i + 1].getAttribute('data-cutter') !== "0" }); }); dC.push(cd); next = next.nextElementSibling; } } const scs = activePlayers.map((p, i) => ({ name: p, total: parseInt(document.getElementById(`total-7-${i}`).innerText) })); stats.fullGames.push({ timestamp: Date.now(), date: new Date().toLocaleString(), duration: dur, scores: scs, players: activePlayers, rounds: dR, cutsData: dC }); recalculateAllStats(); await setDoc(doc(db, "shanghaiStats", currentYear), stats); clearActiveGameState(); await loadStats(currentYear); showTab('stats'); }
     async function deleteGame(ts) { if (!confirm("Delete?")) return; stats.fullGames = stats.fullGames.filter(g => g.timestamp !== ts); recalculateAllStats(); await setDoc(doc(db, "shanghaiStats", currentYear), stats); renderGameHistory(); renderOverallStats(); updateStatsDisplays(); }
     function updateStatsDisplays() { let wT = "No games", tT = "Total: 0"; if (stats.fullGames.length > 0) { tT = `Total: ${stats.fullGames.length}`; const last = stats.fullGames[stats.fullGames.length-1], w = [...last.scores].sort((a,b)=>a.total-b.total)[0]; wT = `Last Winner: ${w.name} (${w.total})`; } document.querySelectorAll('[id$="LastWinner"]').forEach(el => el.innerText = wT); document.querySelectorAll('[id$="TotalGames"]').forEach(el => el.innerText = tT); }
     function buildTable() { const h = document.getElementById('gameHead'), b = document.getElementById('gameBody'); h.innerHTML = `<tr><th class="sticky-col">Rnd</th>${activePlayers.map(p => `<th>${p}</th>`).join('')}</tr>`; b.innerHTML = ""; for (let r = 1; r <= 7; r++) { let rH = `<tr id="row-score-${r}"><td class="sticky-col">${r} <button onclick="openCutSelection(${r})">C</button></td>`; activePlayers.forEach((p, i) => { rH += `<td id="cell-${r}-${i}" onclick="openKeypad(${r},${i},'${p}')">0</td>`; }); rH += `</tr><tr id="row-total-${r}" class="total-row"><td class="sticky-col">TOT</td>`; activePlayers.forEach((p, i) => { rH += `<td id="total-${r}-${i}">0</td>`; }); rH += `</tr>`; b.innerHTML += rH; } }
     function calculate() { for (let r = 1; r <= 7; r++) { activePlayers.forEach((p, i) => { let s = parseInt(document.getElementById(`cell-${r}-${i}`).innerText) || 0, next = document.getElementById(`row-score-${r}`).nextElementSibling; while(next && next.classList.contains('cut-row')) { if(next.children[i+1].innerText === "50") s += 50; next = next.nextElementSibling; } let prev = r > 1 ? parseInt(document.getElementById(`total-${r-1}-${i}`).innerText) : 0; document.getElementById(`total-${r}-${i}`).innerText = s + prev; }); const tots = activePlayers.map((_, i) => parseInt(document.getElementById(`total-${r}-${i}`).innerText)), min = Math.min(...tots), max = Math.max(...tots); activePlayers.forEach((_, i) => { const el = document.getElementById(`total-${r}-${i}`), val = parseInt(el.innerText); el.className = (val === min) ? 'low-score' : (val === max) ? 'high-score' : ''; }); } }
     window.openKeypad = (r, i, p) => { activeCell = { r, i }; kpVal = ""; kpSh = false; document.getElementById('kpDisplay').innerText = "0"; document.getElementById('kpShBtn').style.background = 'var(--warning)'; document.getElementById('keypadModal').classList.remove('hidden'); };
-    window.openCutSelection = (r) => { const l = document.getElementById('popupList'); l.innerHTML = ''; activePlayers.forEach((p, i) => { const btn = document.createElement('button'); btn.style = "width:100%; padding:15px; margin-bottom:5px;"; btn.innerText = p; btn.onclick = () => { const cV = activePlayers.length * 11, row = document.createElement('tr'); row.className = 'cut-row'; let inner = `<td class="sticky-col">CUT</td>`; activePlayers.forEach((_, idx) => { inner += `<td data-cutter="${idx===i ? cV : 0}">${idx===i ? 'Cut' : '50'}</td>`; }); row.innerHTML = inner; document.getElementById(`row-total-${r}`).parentNode.insertBefore(row, document.getElementById(`row-total-${r}`)); calculate(); closePopups(); }; l.appendChild(btn); }); document.getElementById('overlay').classList.remove('hidden'); document.getElementById('detailPopup').classList.remove('hidden'); };
+    window.openCutSelection = (r) => { const l = document.getElementById('popupList'); l.innerHTML = ''; activePlayers.forEach((p, i) => { const btn = document.createElement('button'); btn.style = "width:100%; padding:15px; margin-bottom:5px;"; btn.innerText = p; btn.onclick = () => { const cV = activePlayers.length * 11, row = document.createElement('tr'); row.className = 'cut-row'; let inner = `<td class="sticky-col">CUT</td>`; activePlayers.forEach((_, idx) => { inner += `<td data-cutter="${idx===i ? cV : 0}">${idx===i ? 'Cut' : '50'}</td>`; }); row.innerHTML = inner; document.getElementById(`row-total-${r}`).parentNode.insertBefore(row, document.getElementById(`row-total-${r}`)); calculate(); saveActiveGameState(); closePopups(); }; l.appendChild(btn); }); document.getElementById('overlay').classList.remove('hidden'); document.getElementById('detailPopup').classList.remove('hidden'); };
     function renderOverallStats() {
         const cont = document.getElementById('statsContainer'), pD = stats.playerData;
         const getH = (k) => Math.max(...allPlayers.map(p => pD[p][k])), getL = (k) => Math.min(...allPlayers.map(p => pD[p][k] === 999 ? 1000 : pD[p][k]));
@@ -205,12 +307,12 @@
     document.getElementById('navGame').onclick = () => showTab('game'); document.getElementById('navStats').onclick = () => showTab('stats'); document.getElementById('navHistory').onclick = () => showTab('history');
     document.getElementById('startGameBtn').onclick = () => { let m = ""; activePlayers.forEach(p => { if (allPlayers.includes(p) && stats.playerData[p].currentWinStreak > 1) m += `${p.toUpperCase()} STREAK: ${stats.playerData[p].currentWinStreak}<br>`; }); if (m) { document.getElementById('streakText').innerHTML = m; document.getElementById('streakBanner').classList.remove('hidden'); window.sA = setInterval(playAlarm, 400); } else startActualGame(); };
     document.getElementById('dismissStreakBtn').onclick = () => { clearInterval(window.sA); document.getElementById('streakBanner').classList.add('hidden'); startActualGame(); };
-    function startActualGame() { document.getElementById('setupView').classList.add('hidden'); document.getElementById('gameView').classList.remove('hidden'); document.getElementById('gameTimer').classList.remove('hidden'); startTime = Date.now(); timerRunning = true; buildTable(); timerInterval = setInterval(() => { const s = Math.floor((Date.now()-startTime)/1000); document.getElementById('gameTimer').innerText = `${Math.floor(s/60)}m ${s%60}s`; }, 1000); }
+    function startActualGame() { document.getElementById('setupView').classList.add('hidden'); document.getElementById('gameView').classList.remove('hidden'); document.getElementById('gameTimer').classList.remove('hidden'); startTime = Date.now(); timerRunning = true; buildTable(); saveActiveGameState(); timerInterval = setInterval(() => { const s = Math.floor((Date.now()-startTime)/1000); document.getElementById('gameTimer').innerText = `${Math.floor(s/60)}m ${s%60}s`; }, 1000); }
     document.getElementById('seatAssignBtn').onclick = () => { if (activePlayers.length < 2) return; for (let i = activePlayers.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [activePlayers[i], activePlayers[j]] = [activePlayers[j], activePlayers[i]]; } document.getElementById('seatingList').innerHTML = activePlayers.map((p, i) => `<li>Seat ${i+1}: ${p}</li>`).join(''); document.getElementById('setupView').classList.add('hidden'); document.getElementById('seatingView').classList.remove('hidden'); };
     document.getElementById('startGameFromSeatingBtn').onclick = () => document.getElementById('startGameBtn').click();
     document.getElementById('addGuestBtn').onclick = () => { const n = prompt("Name:"); if(n){ guestPlayers.push(n); activePlayers.push(n); initSetup(); } };
     document.getElementById('finalizeBtn').onclick = finalizeGame; document.getElementById('closePopupBtn').onclick = closePopups;
-    document.getElementById('kpEnterBtn').onclick = () => { const c = document.getElementById(`cell-${activeCell.r}-${activeCell.i}`); c.innerText = kpVal || "0"; if(kpSh) c.classList.add('sh-cell'); else c.classList.remove('sh-cell'); document.getElementById('keypadModal').classList.add('hidden'); calculate(); };
+    document.getElementById('kpEnterBtn').onclick = () => { const c = document.getElementById(`cell-${activeCell.r}-${activeCell.i}`); c.innerText = kpVal || "0"; if(kpSh) c.classList.add('sh-cell'); else c.classList.remove('sh-cell'); document.getElementById('keypadModal').classList.add('hidden'); calculate(); saveActiveGameState(); };
     document.querySelectorAll('.kp-num').forEach(b => b.onclick = () => { kpVal += b.dataset.val; document.getElementById('kpDisplay').innerText = kpVal; });
     
     // MODIFIED: kpClearBtn now performs single-character backspace
@@ -254,7 +356,21 @@
         } 
     });
     
-    (async () => { window.deleteGame = deleteGame; const snp = await getDocs(collection(db, "shanghaiStats")); const ys = document.getElementById('yearSelect'); let yA = []; snp.forEach(d => yA.push(d.id)); if(!yA.includes(currentYear)) yA.push(currentYear); ys.innerHTML = yA.sort().reverse().map(y => `<option value="${y}">${y}</option>`).join(''); await loadStats(currentYear); initSetup(); showTab('stats'); })();
+    (async () => { 
+        window.deleteGame = deleteGame; 
+        const snp = await getDocs(collection(db, "shanghaiStats")); 
+        const ys = document.getElementById('yearSelect'); 
+        let yA = []; 
+        snp.forEach(d => yA.push(d.id)); 
+        if(!yA.includes(currentYear)) yA.push(currentYear); 
+        ys.innerHTML = yA.sort().reverse().map(y => `<option value="${y}">${y}</option>`).join(''); 
+        await loadStats(currentYear); 
+        initSetup(); 
+        const restored = restoreActiveGameState();
+        if (!restored) {
+            showTab('stats'); 
+        }
+    })();
 </script>
 </body>
 </html>
