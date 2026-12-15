@@ -54,8 +54,14 @@
     #soundboardToggle { display:none; }
     .soundboard { position:fixed; left:0; top:50px; width:110px; height:calc(100vh - 50px); background:var(--primary); display:flex; flex-direction:column; gap:8px; padding:10px; overflow-y:auto; z-index:999; border-right:1px solid #44515d; }
     .soundboard button { width:100%; min-height:44px; padding:8px 4px; font-size:.75rem; flex-shrink:0; border:2px solid #fff; border-radius:8px; background:#34495e; color:#fff; font-weight:700; text-transform:uppercase; }
-    #gameView .table-wrap, #gameView #finalizeBtn { margin-left:120px; width:calc(100% - 120px); }
+    #gameView .table-wrap, #gameView #finalizeBtn, #liveLeaderboard { margin-left:120px; width:calc(100% - 120px); }
     #gameView .table-wrap table { width:100%; min-width:unset; }
+    #liveLeaderboard { display:grid; grid-template-columns:repeat(5, minmax(110px, 1fr)); gap:8px; padding:10px; background:#e7edf1; }
+    .leaderboard-card { min-height:68px; padding:8px; border:1px solid #bcc8d0; border-radius:8px; background:#fff; text-align:center; }
+    .leaderboard-label { display:block; color:#52616b; font-size:.72rem; font-weight:700; letter-spacing:.02em; text-transform:uppercase; }
+    .leaderboard-value { display:block; margin-top:4px; color:#1f2933; font-size:1rem; font-weight:800; overflow-wrap:anywhere; }
+    .leaderboard-card.leader .leaderboard-value { color:var(--accent); }
+    .leaderboard-card.last .leaderboard-value { color:var(--danger); }
     #finalizeBtn { border-radius:0; font-size:1rem; }
     #keypadModal { position:fixed; bottom:0; left:0; width:100%; background:#34495e; padding:12px; z-index:2500; border-radius:20px 20px 0 0; box-shadow:0 -4px 16px rgba(0,0,0,.28); }
     #kpDisplay { color:#fff; font-size:1.8rem; text-align:center; margin-bottom:8px; font-weight:700; }
@@ -84,6 +90,12 @@
     .busy-spinner { width:42px; height:42px; margin:0 auto 16px; border:5px solid #d5dadd; border-top-color:var(--blue); border-radius:50%; animation:spin .8s linear infinite; }
     @keyframes spin { to { transform:rotate(360deg); } }
     #busyText { margin:0; font-size:1.05rem; font-weight:700; }
+    #reviewModal { position:fixed; inset:0; z-index:3500; display:flex; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.65); }
+    .review-card { width:min(96vw,900px); max-height:92vh; padding:18px; overflow:auto; border-radius:14px; background:#fff; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+    .review-card h2 { margin:0 0 8px; }
+    #reviewSummary { margin:0 0 12px; color:#40515e; font-weight:700; }
+    .review-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:14px; }
+    .review-actions button { min-height:44px; }
     #detailPopup { position:fixed; top:8%; left:5%; width:90%; max-width:760px; max-height:84%; margin:auto; background:#fff; z-index:2000; border-radius:15px; padding:16px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,.35); }
     #detailPopup h2 { margin-top:0; }
     .popup-list { list-style:none; padding:0; margin:0; }
@@ -93,8 +105,12 @@
     @media (max-width:720px) {
       .nav button { font-size:.78rem; padding:9px 4px; }
       #gameTimer { min-width:78px; padding-right:4px; font-size:.9rem; }
-      .game-toolbar, #gameView .table-wrap, #gameView #finalizeBtn { margin-left:0; width:100%; }
+      .game-toolbar, #gameView .table-wrap, #gameView #finalizeBtn, #liveLeaderboard { margin-left:0; width:100%; }
       .game-toolbar { position:sticky; top:50px; z-index:300; }
+      #liveLeaderboard { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+      .review-card { width:100%; max-height:94vh; padding:14px; }
+      .review-actions { flex-direction:column-reverse; }
+      .review-actions button { width:100%; }
       #pauseGameBtn { min-height:40px; padding:8px 10px; font-size:.78rem; }
       #soundboardToggle { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:8px 10px; border:1px solid #5f6c76; border-radius:7px; background:#fff; color:#1f2933; font-weight:700; }
       .soundboard { top:auto; bottom:0; left:10px; width:calc(100% - 20px); height:auto; max-height:50vh; flex-direction:row; flex-wrap:wrap; align-content:flex-start; padding:10px; border:1px solid #44515d; border-radius:12px 12px 0 0; transform:translateY(calc(100% + 12px)); transition:transform .18s ease-in-out; box-shadow:0 -4px 16px rgba(0,0,0,.3); }
@@ -150,6 +166,13 @@
       <button type="button" data-shortcut="u" data-sound="https://firebasestorage.googleapis.com/v0/b/shanghai-8a37a.firebasestorage.app/o/Fuuuuuuuck.mp3?alt=media&token=b34960e4-4f6b-476f-b56c-e9cb9a4ed4a8" title="Shortcut: U">Fuuuuuuck</button>
     </aside>
     <div class="game-toolbar"><strong>Scorecard</strong><div class="game-toolbar-actions"><button id="pauseGameBtn" type="button" aria-pressed="false">PAUSE</button><button id="soundboardToggle" type="button" aria-controls="soundboard" aria-expanded="false">SOUNDBOARD</button></div></div>
+    <section id="liveLeaderboard" aria-label="Live game leaderboard" aria-live="polite">
+      <div class="leaderboard-card leader"><span class="leaderboard-label">Current Leader</span><strong id="liveLeader" class="leaderboard-value">—</strong></div>
+      <div class="leaderboard-card last"><span class="leaderboard-label">Last Place</span><strong id="liveLast" class="leaderboard-value">—</strong></div>
+      <div class="leaderboard-card"><span class="leaderboard-label">Spread</span><strong id="liveSpread" class="leaderboard-value">0</strong></div>
+      <div class="leaderboard-card"><span class="leaderboard-label">SH This Game</span><strong id="liveSH" class="leaderboard-value">0</strong></div>
+      <div class="leaderboard-card"><span class="leaderboard-label">A*SH This Game</span><strong id="liveAsteriskSH" class="leaderboard-value">0</strong></div>
+    </section>
     <div class="table-wrap"><table id="gameTable"><thead id="gameHead"></thead><tbody id="gameBody"></tbody></table></div>
     <button id="finalizeBtn" type="button" class="primary-action">FINISH &amp; SAVE GAME</button>
   </section>
@@ -169,6 +192,9 @@
   <div id="busyOverlay" class="hidden" role="alertdialog" aria-modal="true" aria-live="assertive" aria-labelledby="busyText">
     <div class="busy-card"><div class="busy-spinner" aria-hidden="true"></div><p id="busyText">Working…</p></div>
   </div>
+  <section id="reviewModal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="reviewTitle" tabindex="-1">
+    <div class="review-card"><h2 id="reviewTitle">Review Game Before Saving</h2><p id="reviewSummary"></p><div class="table-wrap" id="reviewContent"></div><div class="review-actions"><button id="reviewEditBtn" type="button" class="neutral-action">BACK TO EDIT</button><button id="reviewSaveBtn" type="button" class="primary-action">CONFIRM &amp; SAVE GAME</button></div></div>
+  </section>
   <section id="detailPopup" class="hidden" role="dialog" aria-modal="true" aria-labelledby="popupTitle" tabindex="-1">
     <h2 id="popupTitle">Details</h2><div id="popupContent"></div><ul id="popupList" class="popup-list"></ul>
     <button id="closePopupBtn" type="button" class="neutral-action close-popup">Close</button>
@@ -214,6 +240,8 @@
   let busyDepth = 0;
   let elapsedSeconds = 0;
   let gamePaused = false;
+  let reviewLastFocusedElement = null;
+  let reviewAutoPaused = false;
 
   const byId = id => document.getElementById(id);
   const yearRef = year => doc(db, "shanghaiStats", year);
@@ -448,6 +476,23 @@
         else if (total.innerText === String(high)) total.classList.add("high-score");
       });
     }
+    renderLiveLeaderboard();
+  }
+
+  function renderLiveLeaderboard() {
+    if (!timerRunning || !activePlayers.length) return;
+    const scores = activePlayers.map((player, index) => ({ player, total:parseInt(byId(`total-7-${index}`)?.innerText, 10) || 0 }));
+    const low = Math.min(...scores.map(item => item.total));
+    const high = Math.max(...scores.map(item => item.total));
+    const leaders = scores.filter(item => item.total === low).map(item => item.player).join(" / ");
+    const lastPlace = scores.filter(item => item.total === high).map(item => item.player).join(" / ");
+    const shCount = document.querySelectorAll("#gameBody .sh-cell").length;
+    const asteriskCount = document.querySelectorAll("#gameBody .asterisk-cell").length;
+    byId("liveLeader").textContent = `${leaders} · ${low}`;
+    byId("liveLast").textContent = `${lastPlace} · ${high}`;
+    byId("liveSpread").textContent = String(high - low);
+    byId("liveSH").textContent = String(shCount);
+    byId("liveAsteriskSH").textContent = String(asteriskCount);
   }
 
   function calculateStatsFromGames(fullGames) {
@@ -670,8 +715,66 @@
     };
   }
 
+  function gameReviewSummary(game) {
+    const sorted = [...game.scores].sort((a, b) => Number(a.total) - Number(b.total));
+    const leader = sorted[0];
+    const lastPlace = sorted[sorted.length - 1];
+    const shCount = game.rounds.flatMap(round => Object.values(round)).filter(value => value.isSH).length;
+    const asteriskCount = game.rounds.flatMap(round => Object.values(round)).filter(value => value.isAsterisk).length;
+    return `Leader: ${leader.name} (${leader.total}) · Last place: ${lastPlace.name} (${lastPlace.total}) · SH: ${shCount} · A*SH: ${asteriskCount} · Active time: ${formatDuration(game.duration)}`;
+  }
+
+  function buildGameDetailsTable(game) {
+    const table = document.createElement("table");
+    const header = table.createTHead().insertRow();
+    ["Rnd", ...(game.players || [])].forEach((player, index) => { const cell = document.createElement("th"); cell.scope = "col"; cell.textContent = player; if (index === 0) cell.className = "sticky-col"; header.appendChild(cell); });
+    const body = table.createTBody();
+    const totals = new Array((game.players || []).length).fill(0);
+    (game.rounds || []).forEach((round, roundIndex) => {
+      const scoreRow = body.insertRow();
+      const label = scoreRow.insertCell(); label.textContent = String(roundIndex + 1); label.className = "sticky-col";
+      (game.players || []).forEach((player, playerIndex) => {
+        const value = round[player] || { score:0, isSH:false, isAsterisk:false };
+        totals[playerIndex] += Number(value.score) || 0;
+        const cell = scoreRow.insertCell();
+        cell.textContent = `${value.score ?? 0}${value.isAsterisk ? " *" : ""}`;
+        if (value.isSH) cell.classList.add("sh-cell");
+        if (value.isAsterisk) { cell.classList.add("asterisk-cell"); cell.title = `Asterisk Shanghai by ${spouses[player] || "spouse"}`; }
+      });
+      (game.cutsData || []).filter(cut => cut.round === roundIndex + 1).forEach(cut => {
+        const cutRow = body.insertRow(); const cutLabel = cutRow.insertCell(); cutLabel.textContent = "CUT"; cutLabel.className = "sticky-col";
+        (game.players || []).forEach((player, playerIndex) => { const affected = (cut.playersAffected || []).find(item => item.player === player); const value = affected?.value ?? ""; if (value === "50") totals[playerIndex] += 50; const cell = cutRow.insertCell(); cell.textContent = value; });
+      });
+      const totalRow = body.insertRow(); totalRow.className = "total-row";
+      const totalLabel = totalRow.insertCell(); totalLabel.textContent = "TOT"; totalLabel.className = "sticky-col";
+      totals.forEach(total => { const cell = totalRow.insertCell(); cell.textContent = String(total); });
+    });
+    return table;
+  }
+
+  function openGameReview() {
+    if (isSaving || !timerRunning) return;
+    reviewLastFocusedElement = document.activeElement;
+    // A review is not active play; pause it automatically unless it was already paused.
+    reviewAutoPaused = !gamePaused;
+    if (reviewAutoPaused) toggleGamePause();
+    const game = collectGame();
+    byId("reviewSummary").textContent = gameReviewSummary(game);
+    byId("reviewContent").replaceChildren(buildGameDetailsTable(game));
+    byId("reviewModal").classList.remove("hidden");
+    requestAnimationFrame(() => byId("reviewEditBtn").focus());
+  }
+
+  function closeGameReview(restoreFocus = true) {
+    byId("reviewModal").classList.add("hidden");
+    byId("reviewContent").replaceChildren();
+    if (restoreFocus && reviewAutoPaused && timerRunning) toggleGamePause();
+    reviewAutoPaused = false;
+    if (restoreFocus && reviewLastFocusedElement?.isConnected) reviewLastFocusedElement.focus();
+  }
+
   async function finalizeGame() {
-    if (isSaving || !timerRunning || !confirm("Save this completed game?")) return;
+    if (isSaving || !timerRunning) return;
     isSaving = true;
     byId("finalizeBtn").disabled = true;
     saveActiveGameState();
@@ -910,23 +1013,9 @@
   function showGameDetails(game) {
     const content = byId("popupContent");
     const list = byId("popupList");
-    content.replaceChildren(); list.replaceChildren();
-    const table = document.createElement("table");
-    const header = table.createTHead().insertRow();
-    ["Rnd", ...(game.players || [])].forEach((player, index) => { const cell = document.createElement("th"); cell.scope = "col"; cell.textContent = player; if (index === 0) cell.className = "sticky-col"; header.appendChild(cell); });
-    const body = table.createTBody();
-    const totals = new Array((game.players || []).length).fill(0);
-    (game.rounds || []).forEach((round, roundIndex) => {
-      const scoreRow = body.insertRow();
-      const label = scoreRow.insertCell(); label.textContent = String(roundIndex + 1); label.className = "sticky-col";
-      (game.players || []).forEach((player, playerIndex) => { const value = round[player] || { score:0, isSH:false, isAsterisk:false }; totals[playerIndex] += Number(value.score) || 0; const cell = scoreRow.insertCell(); cell.textContent = `${value.score ?? 0}${value.isAsterisk ? " *" : ""}`; if (value.isSH) cell.classList.add("sh-cell"); if (value.isAsterisk) { cell.classList.add("asterisk-cell"); cell.title = `Asterisk Shanghai by ${spouses[player] || "spouse"}`; } });
-      (game.cutsData || []).filter(cut => cut.round === roundIndex + 1).forEach(cut => {
-        const cutRow = body.insertRow(); const cutLabel = cutRow.insertCell(); cutLabel.textContent = "CUT"; cutLabel.className = "sticky-col";
-        (game.players || []).forEach((player, playerIndex) => { const affected = (cut.playersAffected || []).find(item => item.player === player); const value = affected?.value ?? ""; if (value === "50") totals[playerIndex] += 50; const cell = cutRow.insertCell(); cell.textContent = value; });
-      });
-      const totalRow = body.insertRow(); totalRow.className = "total-row"; const totalLabel = totalRow.insertCell(); totalLabel.textContent = "TOT"; totalLabel.className = "sticky-col"; totals.forEach(total => { const cell = totalRow.insertCell(); cell.textContent = String(total); });
-    });
-    content.appendChild(table);
+    content.replaceChildren();
+    list.replaceChildren();
+    content.appendChild(buildGameDetailsTable(game));
     openDetailDialog(game.date || "Game details");
   }
 
@@ -1009,7 +1098,7 @@
   function startActualGame() {
     if (activePlayers.length < 2) { setSaveStatus("Select at least two players before starting a game.", "error"); return; }
     byId("setupView").classList.add("hidden"); byId("seatingView").classList.add("hidden"); byId("gameView").classList.remove("hidden"); byId("gameTimer").classList.remove("hidden");
-    startTime = Date.now(); elapsedSeconds = 0; gamePaused = false; timerRunning = true; buildTable(); updatePauseButton(); saveActiveGameState(); startTimer(); setSaveStatus("Game in progress. Scores are saved locally after each entry.", "info");
+    startTime = Date.now(); elapsedSeconds = 0; gamePaused = false; timerRunning = true; buildTable(); calculate(); updatePauseButton(); saveActiveGameState(); startTimer(); setSaveStatus("Game in progress. Scores are saved locally after each entry.", "info");
   }
 
   const soundboardShortcuts = {};
@@ -1042,7 +1131,9 @@
   });
   byId("startGameFromSeatingBtn").addEventListener("click", () => byId("startGameBtn").click());
   byId("addGuestBtn").addEventListener("click", () => { const name = prompt("Guest name:")?.trim(); if (name) { guestPlayers.push(name); activePlayers.push(name); initSetup(); } });
-  byId("finalizeBtn").addEventListener("click", finalizeGame);
+  byId("finalizeBtn").addEventListener("click", openGameReview);
+  byId("reviewEditBtn").addEventListener("click", () => closeGameReview());
+  byId("reviewSaveBtn").addEventListener("click", () => { closeGameReview(false); finalizeGame(); });
   byId("pauseGameBtn").addEventListener("click", toggleGamePause);
   byId("closePopupBtn").addEventListener("click", closePopups);
   byId("overlay").addEventListener("click", closePopups);
@@ -1059,6 +1150,7 @@
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       if (!byId("keypadModal").classList.contains("hidden")) { event.preventDefault(); closeKeypad(); return; }
+      if (!byId("reviewModal").classList.contains("hidden")) { event.preventDefault(); closeGameReview(); return; }
       if (!byId("detailPopup").classList.contains("hidden")) { event.preventDefault(); closePopups(); return; }
     }
     const keypadOpen = !byId("keypadModal").classList.contains("hidden");
